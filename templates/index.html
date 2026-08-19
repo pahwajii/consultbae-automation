@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>ConsultBae Audio Collection</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+  </head>
+  <body>
+    <header class="topbar">
+      <div>
+        <p class="eyebrow">ConsultBae assessment</p>
+        <h1>Audio collection console</h1>
+      </div>
+      <div class="stats" aria-label="Database summary">
+        <div><span>{{ people_count }}</span><small>people</small></div>
+        <div><span>{{ audio_count }}</span><small>audio files</small></div>
+      </div>
+    </header>
+
+    <main class="layout">
+      <section class="panel capture-panel" aria-labelledby="capture-title">
+        <div class="section-heading">
+          <h2 id="capture-title">Submit audio</h2>
+          <p>Record in-browser or upload an audio file. Metadata is extracted before submit.</p>
+        </div>
+
+        <form id="audio-form" class="form" enctype="multipart/form-data">
+          <label>
+            <span>Name</span>
+            <input name="name" type="text" autocomplete="name" required placeholder="Ritu Sharma">
+          </label>
+          <label>
+            <span>Phone number</span>
+            <input name="phone" type="tel" autocomplete="tel" required placeholder="+91 9000000146">
+          </label>
+
+          <div class="recorder">
+            <div class="recorder-actions">
+              <button type="button" id="record-btn" class="secondary">Record</button>
+              <button type="button" id="stop-btn" class="secondary" disabled>Stop</button>
+              <label class="file-button">
+                Upload
+                <input id="file-input" name="audio" type="file" accept="audio/*">
+              </label>
+            </div>
+            <audio id="preview" controls></audio>
+            <p id="recording-status" class="status-text">No audio selected.</p>
+          </div>
+
+          <div class="metadata-grid" aria-live="polite">
+            <div><small>Duration</small><strong id="duration">-</strong></div>
+            <div><small>Sample rate</small><strong id="sample-rate">-</strong></div>
+            <div><small>Bitrate</small><strong id="bitrate">-</strong></div>
+            <div><small>Loudness</small><strong id="loudness">-</strong></div>
+            <div><small>Quality</small><strong id="quality">-</strong></div>
+          </div>
+
+          <input type="hidden" name="duration_seconds" id="duration_seconds">
+          <input type="hidden" name="sample_rate_hz" id="sample_rate_hz">
+          <input type="hidden" name="bitrate_kbps" id="bitrate_kbps">
+          <input type="hidden" name="loudness_db" id="loudness_db">
+          <input type="hidden" name="quality_label" id="quality_label">
+          <input type="hidden" name="quality_notes" id="quality_notes">
+
+          <button type="submit" id="submit-btn" disabled>Submit audio</button>
+          <p id="submit-status" class="status-text" role="status"></p>
+        </form>
+      </section>
+
+      <section class="panel list-panel" aria-labelledby="submissions-title">
+        <div class="section-heading">
+          <h2 id="submissions-title">Submissions</h2>
+          <p>Stored audio files with extracted properties.</p>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Phone</th>
+                <th>Playback</th>
+                <th>Duration</th>
+                <th>Sample rate</th>
+                <th>Bitrate</th>
+                <th>Loudness</th>
+                <th>Quality</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for item in submissions %}
+              <tr>
+                <td>{{ item.name }}</td>
+                <td>{{ item.phone }}</td>
+                <td><audio controls src="{{ url_for('uploaded_file', filename=item.filename) }}"></audio></td>
+                <td>{{ "%.2f"|format(item.duration_seconds or 0) }}s</td>
+                <td>{{ item.sample_rate_hz or "-" }} Hz</td>
+                <td>{{ "%.1f"|format(item.bitrate_kbps or 0) }} kbps</td>
+                <td>{{ "%.1f"|format(item.loudness_db or 0) }} dBFS</td>
+                <td><span class="quality">{{ item.quality_label or "-" }}</span></td>
+              </tr>
+              {% else %}
+              <tr>
+                <td colspan="8" class="empty">No submissions yet.</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <script src="{{ url_for('static', filename='app.js') }}"></script>
+  </body>
+</html>
+

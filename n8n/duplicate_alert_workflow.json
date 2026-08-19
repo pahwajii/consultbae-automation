@@ -1,0 +1,171 @@
+{
+  "name": "ConsultBae Duplicate CSV Alert",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "consultbae-duplicate-check",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "29aeb765-411f-4518-8fa0-c3ffbd6e1c32",
+      "name": "Receive CSV rows",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -720,
+        80
+      ],
+      "webhookId": "consultbae-duplicate-check"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:5000/api/check-duplicates",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ rows: $json.body?.rows || $json.rows || [$json.body || $json] }) }}",
+        "options": {}
+      },
+      "id": "ab072058-927a-4403-bc7e-ce6002d15621",
+      "name": "Check ConsultBae database",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -480,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "number": [
+            {
+              "value1": "={{ $json.duplicate_count }}",
+              "operation": "larger",
+              "value2": 0
+            }
+          ]
+        }
+      },
+      "id": "32237ebd-747e-410d-8f7e-94ce49151596",
+      "name": "Any duplicates?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        -240,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://webhook.site/replace-with-your-alert-url",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ alert: 'duplicate_people_found', duplicate_count: $json.duplicate_count, duplicates: $json.duplicates }) }}",
+        "options": {}
+      },
+      "id": "f40b692c-d98f-4096-af8c-9b21d00f3bd9",
+      "name": "Send duplicate alert webhook",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        20,
+        -20
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: true, alert_sent: true, duplicate_count: $('Any duplicates?').item.json.duplicate_count, duplicates: $('Any duplicates?').item.json.duplicates }) }}",
+        "options": {}
+      },
+      "id": "d5915782-ec34-42c6-bc7b-30a58b9c337e",
+      "name": "Duplicate response",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        260,
+        -20
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: true, alert_sent: false, duplicate_count: 0, duplicates: [] }) }}",
+        "options": {}
+      },
+      "id": "982d90b6-b6d2-445b-9efc-30e5d183fb75",
+      "name": "No duplicate response",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        20,
+        180
+      ]
+    }
+  ],
+  "connections": {
+    "Receive CSV rows": {
+      "main": [
+        [
+          {
+            "node": "Check ConsultBae database",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check ConsultBae database": {
+      "main": [
+        [
+          {
+            "node": "Any duplicates?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any duplicates?": {
+      "main": [
+        [
+          {
+            "node": "Send duplicate alert webhook",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No duplicate response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send duplicate alert webhook": {
+      "main": [
+        [
+          {
+            "node": "Duplicate response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": [],
+  "triggerCount": 0,
+  "updatedAt": "2026-08-20T00:00:00.000Z",
+  "versionId": "consultbae-assessment"
+}
+
