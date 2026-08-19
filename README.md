@@ -117,8 +117,7 @@ You can also test the same app endpoint directly:
 ```bash
 curl -X POST http://127.0.0.1:5000/api/check-duplicates-csv ^
   -H "Content-Type: text/csv" ^
-  --data-binary "name,email,phone
-Tanvi Gupta,tanvi.gupta31@example.com,+919000000254"
+  --data-binary "@samples/duplicate_check.csv"
 ```
 
 ## Task 3: Audio Collection App
