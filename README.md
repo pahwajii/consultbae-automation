@@ -39,12 +39,22 @@ python app.py
 
 Open `http://127.0.0.1:5000`.
 
+If `python -m venv` fails in a restricted environment, install dependencies into the local project folder and run with `PYTHONPATH`:
+
+```bash
+python -m pip install --target .venv\Lib\site-packages -r requirements.txt
+$env:PYTHONPATH = ".venv\Lib\site-packages"
+python scripts/ingest.py
+python app.py
+```
+
 ## Task 1: Merge Pipeline
 
 Run:
 
 ```bash
 python scripts/ingest.py
+python scripts/data_report.py
 ```
 
 The script creates `data/consultbae.db` and loads all three CSVs into these tables:
@@ -63,6 +73,15 @@ Matching logic:
 
 This is deliberately conservative. Email and phone are high-confidence identifiers; name+city can create false positives in Indian recruiting data, so it is only used as a last resort.
 
+Current ingest result from the provided files:
+
+- 105 raw source rows.
+- 103 usable source rows.
+- 2 skipped rows: one blank gig-worker row and one embedded header row in CBNexus.
+- 60 canonical people.
+- 17 email-based merges and 26 phone-based merges.
+- 266 audit log entries covering normalization, parsed rates, CTC conversion, skipped rows, and recovered malformed rows.
+
 ## Task 2: n8n Automation
 
 The workflow lives at:
@@ -73,8 +92,8 @@ n8n/duplicate_alert_workflow.json
 
 What it does:
 
-1. Receives new rows through an n8n webhook.
-2. Calls the Flask API at `http://127.0.0.1:5000/api/check-duplicates`.
+1. Receives raw CSV content through an n8n webhook.
+2. Calls the Flask API at `http://127.0.0.1:5000/api/check-duplicates-csv`.
 3. If duplicates exist, sends a duplicate alert to a webhook URL.
 4. Responds with the duplicate count and matched people.
 
@@ -84,21 +103,23 @@ Before the video demo:
 2. Open n8n.
 3. Import `n8n/duplicate_alert_workflow.json`.
 4. Replace `https://webhook.site/replace-with-your-alert-url` with a real webhook.site URL, Slack webhook, or another test webhook.
-5. Execute the workflow and POST a payload such as:
+5. Execute the workflow and POST CSV content such as:
 
-```json
-{
-  "rows": [
-    {
-      "name": "Tanvi Gupta",
-      "email": "tanvi.gupta31@example.com",
-      "phone": "+919000000254"
-    }
-  ]
-}
+```csv
+name,email,phone
+Tanvi Gupta,tanvi.gupta31@example.com,+919000000254
 ```
 
 That payload should return a duplicate alert because Tanvi exists in the merged database.
+
+You can also test the same app endpoint directly:
+
+```bash
+curl -X POST http://127.0.0.1:5000/api/check-duplicates-csv ^
+  -H "Content-Type: text/csv" ^
+  --data-binary "name,email,phone
+Tanvi Gupta,tanvi.gupta31@example.com,+919000000254"
+```
 
 ## Task 3: Audio Collection App
 
@@ -136,6 +157,8 @@ Problems found and handling:
 - Gig worker rates mix hourly and monthly units: parsed into amount plus unit.
 - Status and verified values vary: normalized `Active`, `active`, `ACTIVE`, `Y`, `yes`, and `No`.
 - One gig-worker row has missing identifying fields: skipped and logged.
+- One gig-worker row is shifted/malformed: recovered by shifting values back into email, name, rate, location, status, and skills.
+- One CBNexus embedded header row appears in the middle of the file: skipped and logged.
 - Skill tags vary by case and spelling: normalized into canonical skill names.
 - Some rows have only phone or only email: retained with available identifiers and source traceability.
 
@@ -178,4 +201,3 @@ Keep the screen recording under 6 minutes:
 3. Upload or record audio, submit it, then show the list with playback and metadata.
 4. Open n8n, import `n8n/duplicate_alert_workflow.json`, and run the duplicate payload.
 5. Briefly explain the hardest decisions: conservative matching, browser metadata extraction, and n8n webhook design.
-

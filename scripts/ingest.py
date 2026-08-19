@@ -43,6 +43,8 @@ SKILL_ALIASES = {
     "pandas": "Pandas",
 }
 
+EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
 
 def utc_now():
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -69,7 +71,9 @@ def normalize_name_key(value):
 
 def normalize_email(value):
     email = (value or "").strip().lower()
-    return email or None
+    if not email:
+        return None
+    return email if EMAIL_RE.match(email) else None
 
 
 def normalize_phone(value):
@@ -145,6 +149,21 @@ def parse_rate(value):
     if "hr" in raw or "hour" in raw:
         return amount, "hour"
     return amount, "unknown"
+
+
+def looks_like_rate(value):
+    return parse_rate(value)[0] is not None
+
+
+def is_embedded_header(row):
+    return all((row.get(key) or "").strip() == key for key in row.keys())
+
+
+def log_if_changed(conn, source, row_number, field_name, original_value, normalized_value, resolution):
+    original = "" if original_value is None else str(original_value).strip()
+    normalized = "" if normalized_value is None else str(normalized_value).strip()
+    if original and normalized and original != normalized:
+        log_issue(conn, source, row_number, field_name, "Normalized value", original, resolution)
 
 
 def parse_date(value):
@@ -412,6 +431,10 @@ def add_source(conn, person_id, source, row_number, row, match_method):
 
 
 def normalize_row(source, row, row_number, conn):
+    if is_embedded_header(row):
+        log_issue(conn, source, row_number, None, "Embedded header row", json.dumps(row, ensure_ascii=True), "Skipped row")
+        return None
+
     if not any((value or "").strip() for value in row.values()):
         log_issue(conn, source, row_number, None, "Blank row", "", "Skipped row")
         return None
@@ -423,6 +446,16 @@ def normalize_row(source, row, row_number, conn):
         city = normalize_city(row.get("City"))
         ctc, ctc_resolution = normalize_ctc(row.get("Current CTC"))
         applied_date = parse_date(row.get("Applied Date"))
+        skills = normalize_skills(row.get("Skills"))
+        log_if_changed(conn, source, row_number, "Full Name", row.get("Full Name"), name, f"Stored as {name}")
+        log_if_changed(conn, source, row_number, "Email", row.get("Email"), email, f"Stored as {email}")
+        log_if_changed(conn, source, row_number, "Phone", row.get("Phone"), phone, f"Stored as {phone}")
+        log_if_changed(conn, source, row_number, "City", row.get("City"), city, f"Mapped to {city}")
+        log_if_changed(conn, source, row_number, "Applied Date", row.get("Applied Date"), applied_date, f"Parsed as {applied_date}")
+        if row.get("Email") and not email:
+            log_issue(conn, source, row_number, "Email", "Invalid email", row.get("Email"), "Stored as NULL")
+        if row.get("Phone") and not phone:
+            log_issue(conn, source, row_number, "Phone", "Invalid phone", row.get("Phone"), "Stored as NULL")
         if row.get("Applied Date") and not applied_date:
             log_issue(conn, source, row_number, "Applied Date", "Unsupported date format", row.get("Applied Date"), "Stored as NULL")
         if ctc_resolution == "decimal_lpa_to_annual_inr":
@@ -436,17 +469,40 @@ def normalize_row(source, row, row_number, conn):
             "experience_years": parse_float(row.get("Experience (Years)")),
             "current_ctc_annual_inr": ctc,
             "applied_date": applied_date,
-            "skills": normalize_skills(row.get("Skills")),
+            "skills": skills,
         }
 
     if source == "gig_workers":
+        if (
+            not normalize_email(row.get("email_id"))
+            and normalize_email(row.get("worker_name"))
+            and looks_like_rate(row.get("location"))
+        ):
+            log_issue(conn, source, row_number, None, "Shifted/malformed row", json.dumps(row, ensure_ascii=True), "Recovered by shifting fields into expected columns")
+            row = {
+                "email_id": row.get("worker_name"),
+                "worker_name": row.get("rate"),
+                "rate": row.get("location"),
+                "location": row.get("status"),
+                "status": row.get("skill_tags"),
+                "skill_tags": row.get("email_id"),
+            }
+
         name = title_name(row.get("worker_name"))
         email = normalize_email(row.get("email_id"))
         city = normalize_city(row.get("location"))
         rate_amount, rate_unit = parse_rate(row.get("rate"))
+        status = normalize_status(row.get("status"))
+        skills = normalize_skills(row.get("skill_tags"))
         if not name or not email:
             log_issue(conn, source, row_number, "worker_name/email_id", "Missing primary identifying data", json.dumps(row, ensure_ascii=True), "Skipped row")
             return None
+        log_if_changed(conn, source, row_number, "worker_name", row.get("worker_name"), name, f"Stored as {name}")
+        log_if_changed(conn, source, row_number, "email_id", row.get("email_id"), email, f"Stored as {email}")
+        log_if_changed(conn, source, row_number, "location", row.get("location"), city, f"Mapped to {city}")
+        log_if_changed(conn, source, row_number, "status", row.get("status"), status, f"Stored as {status}")
+        if row.get("rate") and rate_amount is not None:
+            log_issue(conn, source, row_number, "rate", "Parsed rate", row.get("rate"), f"Stored amount={rate_amount:g}, unit={rate_unit}")
         return {
             "full_name": name,
             "name_key": normalize_name_key(name),
@@ -454,8 +510,8 @@ def normalize_row(source, row, row_number, conn):
             "city": city,
             "gig_rate_amount": rate_amount,
             "gig_rate_unit": rate_unit,
-            "status": normalize_status(row.get("status")),
-            "skills": normalize_skills(row.get("skill_tags")),
+            "status": status,
+            "skills": skills,
         }
 
     if source == "cbnexus_contacts":
@@ -463,6 +519,13 @@ def normalize_row(source, row, row_number, conn):
         phone = normalize_phone(row.get("Phone Number"))
         city = normalize_city(row.get("City"))
         verified = parse_bool(row.get("Verified"))
+        log_if_changed(conn, source, row_number, "Name", row.get("Name"), name, f"Stored as {name}")
+        log_if_changed(conn, source, row_number, "Phone Number", row.get("Phone Number"), phone, f"Stored as {phone}")
+        log_if_changed(conn, source, row_number, "City", row.get("City"), city, f"Mapped to {city}")
+        if verified is not None:
+            log_if_changed(conn, source, row_number, "Verified", row.get("Verified"), verified, f"Stored as boolean {verified}")
+        if row.get("Phone Number") and not phone:
+            log_issue(conn, source, row_number, "Phone Number", "Invalid phone", row.get("Phone Number"), "Stored as NULL")
         if verified is None:
             log_issue(conn, source, row_number, "Verified", "Unknown boolean value", row.get("Verified"), "Stored as NULL")
         return {
@@ -516,4 +579,3 @@ def ingest(reset=True):
 
 if __name__ == "__main__":
     print(json.dumps(ingest(reset=True), indent=2))
-

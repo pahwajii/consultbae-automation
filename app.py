@@ -1,4 +1,6 @@
 import os
+import csv
+import io
 import sqlite3
 import uuid
 from pathlib import Path
@@ -191,6 +193,39 @@ def api_check_duplicates():
     return jsonify({"ok": True, "duplicate_count": len(duplicates), "duplicates": duplicates})
 
 
+@app.route("/api/check-duplicates-csv", methods=["POST"])
+def api_check_duplicates_csv():
+    upload = request.files.get("file") or request.files.get("csv")
+    if upload:
+        csv_text = upload.read().decode("utf-8-sig")
+    else:
+        csv_text = request.get_data(as_text=True)
+
+    if not csv_text.strip():
+        return jsonify({"ok": False, "error": "Send CSV content in the request body or as a file field."}), 400
+
+    try:
+        rows = list(csv.DictReader(io.StringIO(csv_text)))
+    except csv.Error as exc:
+        return jsonify({"ok": False, "error": f"Invalid CSV: {exc}"}), 400
+
+    conn = db()
+    duplicates = []
+    for row in rows:
+        duplicate = check_duplicate_row(conn, row)
+        if duplicate:
+            duplicates.append(duplicate)
+    conn.close()
+    return jsonify(
+        {
+            "ok": True,
+            "row_count": len(rows),
+            "duplicate_count": len(duplicates),
+            "duplicates": duplicates,
+        }
+    )
+
+
 @app.route("/health")
 def health():
     exists = DB_PATH.exists()
@@ -200,4 +235,3 @@ def health():
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", "5000"))
     app.run(host="0.0.0.0", port=port, debug=True)
-

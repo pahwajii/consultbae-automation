@@ -1,39 +1,37 @@
 {
-  "name": "ConsultBae Duplicate CSV Alert",
+  "name": "ConsultBae CSV Duplicate Alert",
   "nodes": [
     {
       "parameters": {
-        "path": "consultbae-duplicate-check",
+        "httpMethod": "POST",
+        "path": "consultbae-csv-duplicate-check",
         "responseMode": "lastNode",
-        "options": {}
+        "options": {
+          "rawBody": true
+        }
       },
       "id": "29aeb765-411f-4518-8fa0-c3ffbd6e1c32",
-      "name": "Receive CSV rows",
+      "name": "Receive CSV",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
-      "position": [
-        -720,
-        80
-      ],
-      "webhookId": "consultbae-duplicate-check"
+      "position": [-760, 80],
+      "webhookId": "consultbae-csv-duplicate-check"
     },
     {
       "parameters": {
         "method": "POST",
-        "url": "http://127.0.0.1:5000/api/check-duplicates",
+        "url": "http://127.0.0.1:5000/api/check-duplicates-csv",
         "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ rows: $json.body?.rows || $json.rows || [$json.body || $json] }) }}",
+        "contentType": "raw",
+        "rawContentType": "text/csv",
+        "body": "={{ $json.body || $json.rawBody || '' }}",
         "options": {}
       },
       "id": "ab072058-927a-4403-bc7e-ce6002d15621",
       "name": "Check ConsultBae database",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [
-        -480,
-        80
-      ]
+      "position": [-500, 80]
     },
     {
       "parameters": {
@@ -51,10 +49,7 @@
       "name": "Any duplicates?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 1,
-      "position": [
-        -240,
-        80
-      ]
+      "position": [-240, 80]
     },
     {
       "parameters": {
@@ -62,51 +57,42 @@
         "url": "https://webhook.site/replace-with-your-alert-url",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ alert: 'duplicate_people_found', duplicate_count: $json.duplicate_count, duplicates: $json.duplicates }) }}",
+        "jsonBody": "={{ JSON.stringify({ alert: 'consultbae_duplicate_csv_rows', row_count: $json.row_count, duplicate_count: $json.duplicate_count, duplicates: $json.duplicates }) }}",
         "options": {}
       },
       "id": "f40b692c-d98f-4096-af8c-9b21d00f3bd9",
       "name": "Send duplicate alert webhook",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [
-        20,
-        -20
-      ]
+      "position": [40, -20]
     },
     {
       "parameters": {
         "respondWith": "json",
-        "responseBody": "={{ JSON.stringify({ ok: true, alert_sent: true, duplicate_count: $('Any duplicates?').item.json.duplicate_count, duplicates: $('Any duplicates?').item.json.duplicates }) }}",
+        "responseBody": "={{ JSON.stringify({ ok: true, alert_sent: true, row_count: $('Any duplicates?').item.json.row_count, duplicate_count: $('Any duplicates?').item.json.duplicate_count, duplicates: $('Any duplicates?').item.json.duplicates }) }}",
         "options": {}
       },
       "id": "d5915782-ec34-42c6-bc7b-30a58b9c337e",
       "name": "Duplicate response",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
-      "position": [
-        260,
-        -20
-      ]
+      "position": [320, -20]
     },
     {
       "parameters": {
         "respondWith": "json",
-        "responseBody": "={{ JSON.stringify({ ok: true, alert_sent: false, duplicate_count: 0, duplicates: [] }) }}",
+        "responseBody": "={{ JSON.stringify({ ok: true, alert_sent: false, row_count: $json.row_count, duplicate_count: 0, duplicates: [] }) }}",
         "options": {}
       },
       "id": "982d90b6-b6d2-445b-9efc-30e5d183fb75",
       "name": "No duplicate response",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
-      "position": [
-        20,
-        180
-      ]
+      "position": [40, 180]
     }
   ],
   "connections": {
-    "Receive CSV rows": {
+    "Receive CSV": {
       "main": [
         [
           {
@@ -166,6 +152,5 @@
   "tags": [],
   "triggerCount": 0,
   "updatedAt": "2026-08-20T00:00:00.000Z",
-  "versionId": "consultbae-assessment"
+  "versionId": "consultbae-csv-automation"
 }
-
